@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 
-const API = (import.meta.env.VITE_API_URL || '') + '/api'
+const API = '/api'
 const blank = { product: '', quantity: '', purpose: '', dimensions: '', material: '', printing: '', deadline: '' }
 const stages = ['Confirmed', 'In production', 'Ready', 'Completed']
 const money = new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 })
@@ -249,7 +249,7 @@ function App() {
               <section className="sub"><h3>Artwork</h3>
                 {record.artwork.length === 0 && <p>No artwork attached.</p>}
                 {record.artwork.map((file, index) => <p key={file.id}><button className="quiet" disabled={busy} onClick={() => download(file)}>Download artwork {index + 1}</button></p>)}
-                {!staff && !record.quote && record.artwork.length < 5 && <label>Attach artwork (PNG, JPEG, PDF, up to 5 MB)
+                {!staff && !record.quote && record.artwork.length < 5 && <label>Attach artwork (PNG, JPEG, PDF, up to 4 MB)
                   <input type="file" accept="image/png,image/jpeg,application/pdf" disabled={busy} onChange={upload} /></label>}
               </section>
               {record.quote && <section className="sub"><h3>Quotation · Revision {record.quote.revision}</h3><strong className="price">{money.format(record.quote.price_pkr)}</strong>

@@ -12,10 +12,10 @@ if (production && !(DATABASE_URL && SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && 
   throw new Error('Configure DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and WEB_ORIGIN.')
 }
 
-const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8')
+
 const local = production ? null : new PGlite(process.env.DATA_DIR || '.data')
-const pool = production ? new pg.Pool({ connectionString: DATABASE_URL }) : null
-if (local) await local.exec(schema)
+const pool = production ? new pg.Pool({ connectionString: DATABASE_URL, max: 3, connectionTimeoutMillis: 8000, idleTimeoutMillis: 10000 }) : null
+if (local) await local.exec(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'))
 const query = (sql, values = []) => local ? local.query(sql, values) : pool.query(sql, values)
 async function transaction(run) {
   if (local) return local.transaction(run)
@@ -235,7 +235,7 @@ async function storage(path, options = {}) {
   if (!response.ok) throw fail(503, 'Artwork storage is unavailable.')
   return response
 }
-app.post('/api/requests/:id/artwork', express.raw({ type: Object.keys(extensions), limit: '5mb' }), async (req, res) => {
+app.post('/api/requests/:id/artwork', express.raw({ type: Object.keys(extensions), limit: '4mb' }), async (req, res) => {
   if (req.user.role !== 'customer') throw fail(403, 'Customer access required.')
   const requestId = z.uuid().parse(req.params.id)
   const mime = req.get('Content-Type')
@@ -284,6 +284,10 @@ app.use((err, _req, res, _next) => {
   if (!err.status) console.error(err.code || err.name)
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong. Try again.' })
 })
-const server = app.listen(Number(process.env.PORT || 4000), production ? '0.0.0.0' : '127.0.0.1', () => {
-  console.log('PrintFlow API ready on ' + server.address().port)
-})
+if (process.env.VERCEL !== '1') {
+  const server = app.listen(Number(process.env.PORT || 4000), production ? '0.0.0.0' : '127.0.0.1', () => {
+    console.log('PrintFlow API ready on ' + server.address().port)
+  })
+}
+
+export default app
