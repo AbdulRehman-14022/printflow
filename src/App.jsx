@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
+import { JobConversation, Transcript } from './Conversation.jsx'
+import { WhatsAppInbox } from './WhatsAppInbox.jsx'
+import { ShopRates } from './ShopRates.jsx'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 
 const API = '/api'
+const emptyDraft = { messages: [], brief: {}, revision: 0 }
 const blank = { product: '', quantity: '', purpose: '', dimensions: '', material: '', printing: '', deadline: '' }
 const stages = ['Confirmed', 'In production', 'Ready', 'Completed']
 const money = new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 })
@@ -26,7 +30,8 @@ function App() {
   const [requests, setRequests] = useState([])
   const [form, setForm] = useState(blank)
   const [description, setDescription] = useState('')
-  const [question, setQuestion] = useState('')
+  const [draft, setDraft] = useState(emptyDraft)
+  const [refreshKey, setRefreshKey] = useState(0)
   const [selected, setSelected] = useState('new')
   const [notice, setNotice] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -37,7 +42,13 @@ function App() {
   }, [])
   const record = requests.find(item => item.id === selected)
   const staff = user?.role === 'staff'
-  const refresh = async (key = token) => setRequests(await api('/requests', key))
+  const request = useCallback((path, body) => api(path, token, body), [token])
+  async function refresh(key = token) {
+    const records = await api('/requests', key)
+    setRequests(records)
+    setRefreshKey(value => value + 1)
+    return records
+  }
 
   async function run(action) {
     setNotice(null)
@@ -49,10 +60,16 @@ function App() {
 
   async function signIn(key) {
     const account = await api('/me', key)
-    await refresh(key)
+    const jobs = await refresh(key)
+    if (account.role === 'customer') {
+      const latest = await api('/intake', key)
+      setDraft(latest)
+      setForm({ ...blank, ...latest.brief, quantity: latest.brief.quantity || '' })
+    }
     setUser(account)
     setToken(key)
-    setSelected(account.role === 'staff' ? '' : 'new')
+    const linked = new URLSearchParams(window.location.search).get('job')
+    setSelected(jobs.some(job => job.id === linked) ? linked : account.role === 'staff' ? '' : 'new')
   }
 
   function signOut() {
@@ -62,7 +79,7 @@ function App() {
     setSelected('new')
     setForm(blank)
     setDescription('')
-    setQuestion('')
+    setDraft(emptyDraft)
     setNotice(null)
   }
 
@@ -86,24 +103,51 @@ function App() {
     })
   }
 
-  async function extract() {
-    await run(async () => {
-      const result = await api('/intake', token, { description })
-      setForm(previous => Object.fromEntries(Object.entries(previous).map(([field, value]) => [field, value || result[field] || ''])))
-      setQuestion(result.question)
-      setNotice({ text: 'Review the suggested details before sending your request.' })
+  function extract(event) {
+    event.preventDefault()
+    void run(async () => {
+      const result = await request('/intake', {
+        message: description,
+        brief: { ...form, quantity: Number(form.quantity) || 0 },
+        revision: draft.revision
+      })
+      setDraft(result)
+      setForm({ ...blank, ...result.brief, quantity: result.brief.quantity || '' })
+      setDescription('')
     })
+  }
+
+  function startNewChat() {
+    void run(async () => {
+      const latest = await request('/intake/reset', {})
+      setDraft(latest)
+      setDescription('')
+    })
+  }
+
+  async function refreshWorkspace() {
+    await refresh()
+    if (!staff && selected === 'new') {
+      const latest = await request('/intake')
+      if (latest.revision !== draft.revision) {
+        setDraft(latest)
+        setForm({ ...blank, ...latest.brief, quantity: latest.brief.quantity || '' })
+      }
+    }
   }
 
   function submitRequest(event) {
     event.preventDefault()
     void run(async () => {
-      const result = await api('/requests', token, { ...form, quantity: Number(form.quantity), deadline: form.deadline || null })
+      const result = await api('/requests', token, {
+        ...form, quantity: Number(form.quantity), deadline: form.deadline || null,
+        ...(draft.messages.length && { intakeRevision: draft.revision })
+      })
       await refresh()
       setSelected(result.id)
       setForm(blank)
       setDescription('')
-      setQuestion('')
+      setDraft(await request('/intake'))
       setNotice({ text: 'Request sent to the print shop.' })
     })
   }
@@ -118,17 +162,30 @@ function App() {
     })
   }
 
-  function upload(event) {
+  function upload(event, kind = 'artwork') {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
     void run(async () => {
-      const result = await fetch(API + '/requests/' + record.id + '/artwork', {
+      const result = await fetch(API + '/requests/' + record.id + '/' + kind, {
         method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': file.type }, body: file
       })
       if (!result.ok) throw new Error((await result.json()).error)
       await refresh()
-      setNotice({ text: 'Artwork uploaded.' })
+      setNotice({ text: kind === 'proof' ? 'Proof uploaded for customer review.' : 'Artwork uploaded.' })
+    })
+  }
+
+  function reviewProof(event) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const decision = event.nativeEvent.submitter?.value || 'approved'
+    void run(async () => {
+      await request('/requests/' + record.id + '/proofs/review', {
+        proofId: record.proofs.at(-1).id, decision, comment: data.get('comment')
+      })
+      await refresh()
+      setNotice({ text: decision === 'approved' ? 'Proof approved.' : 'Changes sent to the shop.' })
     })
   }
 
@@ -194,7 +251,7 @@ function App() {
         <footer className="landing-footer"><strong>PrintFlow<span className="brand-dot">.</span></strong><span>Custom printing &amp; packaging · Lahore</span></footer>
       </> : <>
         <section className="page-title"><div><p className="eyebrow">{staff ? 'Print shop' : 'Customer portal'}</p><h1>{staff ? 'Jobs & quotations' : 'Your print jobs'}</h1></div>
-          <button className="quiet" onClick={() => run(() => refresh())} disabled={busy}>Refresh</button></section>
+          <button className="quiet" onClick={() => run(refreshWorkspace)} disabled={busy}>Refresh</button></section>
         {staff && <section className="metrics" aria-label="Job totals">
           <Count label="Inquiries" value={requests.length} /><Count label="Awaiting approval" value={requests.filter(r => r.quote && !r.order).length} />
           <Count label="In production" value={requests.filter(r => r.order?.status === 'In production').length} />
@@ -204,16 +261,29 @@ function App() {
         <div className="layout">
           <aside className="panel queue"><h2>{staff ? 'Request queue' : 'Requests'}</h2>
             {!staff && <button className="primary" onClick={() => pick('new')}>New quote request</button>}
+            {staff && <button className="quiet" onClick={() => pick('rates')} aria-pressed={selected === 'rates'}>Shop pricing</button>}
+            {staff && health?.whatsapp && <button className="quiet" onClick={() => pick('whatsapp')} aria-pressed={selected === 'whatsapp'}>WhatsApp inbox</button>}
             {requests.length === 0 && <p>No requests yet.</p>}
             {requests.map(r => <button key={r.id} className={selected === r.id ? 'job active' : 'job'} aria-pressed={selected === r.id} onClick={() => pick(r.id)}>
               <strong>{r.product}</strong><span>{r.quantity} units · {r.order?.status || (r.quote ? 'Quoted' : 'Awaiting review')}</span></button>)}
           </aside>
-          {selected === 'new' && !staff ? <section className="panel detail"><h2>Request a quotation</h2>
+          {selected === 'rates' && staff ? <ShopRates request={request} busy={busy} run={run} /> :
+          selected === 'whatsapp' && staff && health?.whatsapp ?
+            <WhatsAppInbox busy={busy} request={request} run={run} refreshKey={refreshKey} /> :
+          selected === 'new' && !staff ? <section className="panel detail"><h2>Request a quotation</h2>
             <p>Tell the shop what you need. You can leave uncertain specifications for staff to review.</p>
-            {health?.ai && <div className="assistant"><label>Describe your print job<textarea dir="auto" value={description} maxLength={2000} onChange={e => setDescription(e.target.value)} placeholder="English, Urdu, or Roman Urdu" /></label>
-              <p>Use sample specifications and leave contact details out of the description sent to AI.</p>
-              <button className="quiet" onClick={extract} disabled={busy || description.trim().length < 5}>Suggest specifications</button>
-              {question && <p dir="auto">{question}</p>}</div>}
+            {(health?.ai || draft.messages.length > 0) && <section className="assistant" aria-labelledby="intake-title">
+              <div className="record-title"><h3 id="intake-title">PrintFlow AI</h3>
+                {draft.messages.length > 0 && <button className="quiet" onClick={startNewChat} disabled={busy}>Start a new chat</button>}</div>
+              <p>Describe your packaging in English, Urdu, or Roman Urdu. Keep private contact details out of the chat.</p>
+              <Transcript messages={draft.messages} />
+              {health?.ai && <form className="stack" onSubmit={extract}>
+                <label>{draft.messages.length ? 'Reply to the assistant' : 'Describe your print job'}
+                  <textarea dir="auto" value={description} maxLength={2000} onChange={e => setDescription(e.target.value)}
+                    placeholder="e.g. I need 500 kraft bags for boxed brownies with a one-colour logo." /></label>
+                <button className="quiet" disabled={busy || !description.trim() || draft.messages.length >= 24}>Send to assistant</button>
+              </form>}
+            </section>}
             <form className="stack" onSubmit={submitRequest}>
               <div className="fields"><label>Product<select name="product" value={form.product} onChange={change} required><option value="">Choose a product</option><option>Custom boxes</option><option>Paper bags</option></select></label>
               <label>Quantity<input name="quantity" type="number" min="1" max="1000000" value={form.quantity} onChange={change} required /></label></div>
@@ -229,6 +299,7 @@ function App() {
               <div className="record-title"><h2>{record.product}</h2><span className="pill">{record.order?.status || (record.quote ? 'Quoted' : 'Awaiting review')}</span></div>
               <dl className="specs">{[['Quantity', record.quantity + ' units'], ['Purpose', record.purpose], ['Dimensions', record.dimensions], ['Material', record.material], ['Printing', record.printing], ['Needed by', record.deadline?.slice(0, 10)]].map(([label,value]) =>
                 <div key={label}><dt>{label}</dt><dd dir="auto">{value || 'Needs shop review'}</dd></div>)}</dl>
+              <JobConversation record={record} staff={staff} busy={busy} run={run} request={request} refreshKey={refreshKey} ai={health?.ai} />
               {staff && <section className="sub"><h3>Internal notes</h3>
                 {(record.notes || []).map(note => <div className="staff-note" key={note.id}>
                   <p className="terms" dir="auto">{note.body}</p>
@@ -250,23 +321,57 @@ function App() {
                 {record.artwork.length === 0 && <p>No artwork attached.</p>}
                 {record.artwork.map((file, index) => <p key={file.id}><button className="quiet" disabled={busy} onClick={() => download(file)}>Download artwork {index + 1}</button></p>)}
                 {!staff && !record.quote && record.artwork.length < 5 && <label>Attach artwork (PNG, JPEG, PDF, up to 4 MB)
-                  <input type="file" accept="image/png,image/jpeg,application/pdf" disabled={busy} onChange={upload} /></label>}
+                  <input type="file" accept="image/png,image/jpeg,application/pdf" disabled={busy} onChange={event => upload(event)} /></label>}
               </section>
               {record.quote && <section className="sub"><h3>Quotation · Revision {record.quote.revision}</h3><strong className="price">{money.format(record.quote.price_pkr)}</strong>
                 <p className="terms" dir="auto">{record.quote.terms}</p><p>Valid through {record.quote.expires_on}</p>
+                {staff && health?.email && <div className="quote-email">
+                  <button className="quiet" disabled={busy || record.quote.email_status === 'sent' || record.quote.expires_on < date()}
+                    onClick={() => run(async () => {
+                      await request('/requests/' + record.id + '/quote-email', {})
+                      await refresh()
+                      setNotice({ text: 'Brevo accepted the quote email.' })
+                    })}>{record.quote.email_status === 'sent' ? 'Email submitted' : record.quote.email_status === 'failed' ? 'Retry quote email' : 'Email quote to customer'}</button>
+                </div>}
                 {!staff && !record.order && <button className="primary" disabled={busy || record.quote.expires_on < date()} onClick={() => run(async () => {
                   await api('/requests/' + record.id + '/accept', token, { quoteId: record.quote.id })
                   await refresh()
                   setNotice({ text: 'Quote accepted. Your order is confirmed.' })
                 })}>Accept quote</button>}</section>}
               {staff && !record.order && <form className="sub stack" key={record.quote?.id} onSubmit={submitQuote}><h3>{record.quote ? 'Send revised quote' : 'Prepare quotation'}</h3>
-                <div className="fields"><label>Final price (PKR)<input name="price" type="number" min="1" max="100000000" defaultValue={record.quote?.price_pkr} required /></label>
+                {record.base_estimate != null && <p>Base estimate from shop pricing: {money.format(record.base_estimate)}</p>}
+                {record.minimum_quantity && record.quantity < record.minimum_quantity &&
+                  <p>Below the shop minimum of {record.minimum_quantity} units.</p>}
+                <div className="fields"><label>Final price (PKR)<input name="price" type="number" min="1" max="100000000"
+                  defaultValue={record.quote?.price_pkr ?? (Number(record.base_estimate) <= 100000000 ? record.base_estimate : undefined)} required /></label>
                 <label>Valid through<input name="expires" type="date" min={date()} defaultValue={record.quote?.expires_on} required /></label></div>
                 <label>Approved specifications and terms<textarea name="terms" maxLength={2000} defaultValue={record.quote?.terms} required /></label>
                 <button className="primary" disabled={busy}>Send quotation</button></form>}
+              {record.order && <section className="sub"><h3>Production proof</h3>
+                {!record.proofs?.length && <p>The print shop needs to upload a proof for approval.</p>}
+                {record.proofs?.map((file, index) => <div key={file.id} className="staff-note">
+                  <button className="quiet" disabled={busy} onClick={() => download(file)}>Download proof {index + 1}</button>
+                  <p>{file.decision === 'approved' ? 'Approved' : file.decision === 'changes_requested' ? 'Changes requested' :
+                    index === record.proofs.length - 1 ? 'Awaiting approval' : 'Superseded'}</p>
+                  {file.comment && <p className="terms" dir="auto">{file.comment}</p>}
+                </div>)}
+                {record.order.status === 'Confirmed' && (staff ?
+                  <label>Upload a proof revision (PNG, JPEG, PDF, up to 4 MB)
+                    <input type="file" accept="image/png,image/jpeg,application/pdf" disabled={busy}
+                      onChange={event => upload(event, 'proofs')} /></label> :
+                  record.proofs?.length > 0 && !record.proofs.at(-1).decision &&
+                    <form className="stack" onSubmit={reviewProof} key={record.proofs.at(-1).id}>
+                      <label>Proof feedback<textarea dir="auto" name="comment" maxLength={1000} /></label>
+                      <div className="hero-actions">
+                        <button className="primary" value="approved" disabled={busy}>Approve latest proof</button>
+                        <button className="quiet" value="changes_requested" disabled={busy}>Request changes</button>
+                      </div>
+                    </form>)}
+              </section>}
               {record.order && <section className="sub"><h3>Production timeline</h3>
                 <ol className="timeline">{record.events.map((event, i) => <li key={i}><strong>{event.status}</strong><span>{new Date(event.at).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })}</span></li>)}</ol>
-                {staff && record.order.status !== 'Completed' && <button className="primary" disabled={busy} onClick={() => run(async () => {
+                {staff && record.order.status !== 'Completed' && <button className="primary"
+                  disabled={busy || (record.order.status === 'Confirmed' && record.proofs?.at(-1)?.decision !== 'approved')} onClick={() => run(async () => {
                   await api('/orders/' + record.order.id + '/status', token, { status: stages[stages.indexOf(record.order.status) + 1] })
                   await refresh()
                 })}>Move to {stages[stages.indexOf(record.order.status) + 1]}</button>}</section>}

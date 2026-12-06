@@ -1,25 +1,29 @@
 # PrintFlow
 
-PrintFlow turns custom-box and paper-bag inquiries into staff-approved quotations and trackable production orders for a single printing shop.
+PrintFlow manages quoting and production for a single custom packaging shop. Customers can start from a manual brief or chat with the AI assistant. The shop reviews the brief, prepares a quotation, and sends proofs for approval before production.
 
-## Local demo
+## Workflow
 
-Use Node.js 24. Install dependencies with `npm ci`. Start `npm run api` and `npm run dev` in separate terminals, then open the Vite URL. Pick the customer or staff portal on the sign-in screen. Local demo accounts share an embedded PostgreSQL database stored in the ignored `.data` folder. These accounts are available only when the API runs in local demo mode and listens on the loopback interface.
+1. A customer describes a custom-box or paper-bag job and reviews the editable brief. Upload original PNG, JPEG or PDF artwork from the submitted request.
+2. Staff review the original intake or continue in the private job conversation. Staff can ask the AI reviewer for a summary, checks and a suggested reply.
+3. Staff set product base rates under Shop pricing. The application calculates an estimate in PKR. Staff approve the final price and terms, then optionally send a quote email.
+4. The customer accepts the current quote. Staff upload a proof. The customer approves the latest version or requests changes. Production requires approval of the latest proof.
+5. Staff advance the job to In production, Ready and Completed. The customer can view the status history.
 
-1. Submit a customer request. Leave unfamiliar specifications blank for staff review.
-2. Open the request and add a PNG, JPEG, or PDF under Artwork if needed.
-3. Sign out and open the staff dashboard. Review the request, add an internal note if needed, enter confirmed specifications and terms, enter a PKR price and expiry, and send the quote.
-4. Sign back in as the customer and accept the quote.
-5. Advance the order from the staff dashboard, then refresh the customer portal to view the timeline.
+The WhatsApp inbox receives inbound text messages and supports manual replies in the customer service window. It is a separate staff workspace. Incoming contacts are not automatically linked to portal accounts or jobs.
 
-Run `npm test` for the HTTP workflow check and `npm run build` for the production frontend build.
+## Development
 
-## Free cloud setup for the course demo
+Use Node.js 24. Run `npm ci`, then `npm run api` and `npm run dev` in separate terminals. Local development uses embedded PostgreSQL in the ignored `.data` directory and loopback-only test accounts. Run `npm test` for the workflow test and `npm run build` for the production frontend. The workflow test simulates Gemini responses and signs synthetic WhatsApp events.
 
-1. Connect this repository to a personal Vercel Hobby project for the non-commercial demo. Select the Vite preset. Vercel serves the frontend and routes /api requests to the Express function.
-2. Create a Supabase Free project. Apply `server/schema.sql` with the SQL editor and create a private bucket called `artwork`. Use the Supabase dashboard to create a confirmed staff user and set their trusted Auth app metadata to `{"printflow_role":"staff"}` through the Auth Admin API or SQL editor. Ordinary accounts default to customer. For classroom testing, provision confirmed test accounts in the Auth dashboard if email delivery is unavailable.
-3. Set the Vercel production variables `DATABASE_URL` (Supabase session pooler with TLS), `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_STORAGE_KEY` (server-side Supabase secret key), and `WEB_ORIGIN` (the exact Vercel origin). Check `/api/health` after deployment. The demo login is disabled in production.
-4. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in Vercel and redeploy. The frontend calls the same-origin API. Only the publishable key belongs in the frontend variables.
-5. For multilingual AI intake, use a Gemini API project on the free tier with billing disabled and set `GEMINI_API_KEY` on Vercel. Set `GEMINI_MODEL` if using a different eligible model. Use fictional order descriptions for the class demo. The API sends the description to Gemini and the free tier may use it to improve Google's products. The manual form remains available when AI is disabled or unavailable.
+## Production configuration
 
-Supabase Free projects may pause after inactivity. Store secrets in platform environment settings and share the GitHub link and deployed frontend URL for submission.
+1. Use a business-appropriate deployment plan. The same Vercel project serves the Vite frontend and Express API. The Vercel Hobby plan is for non-commercial use.
+2. Apply `server/schema.sql` in Supabase before deploying. It is safe to re-run on the existing project. Create a private Storage bucket named `artwork`. Use Auth to provision staff accounts with trusted app metadata `{"printflow_role":"staff"}`. Ordinary accounts are customers.
+3. Set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_STORAGE_KEY` and `WEB_ORIGIN` in the server environment. Use the TLS session pooler and an exact origin. The frontend requires only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Keep credentials in the host’s Secrets settings.
+4. Set the Supabase Auth Site URL to the production website and configure the shop’s signup email delivery. Use a verified sender and test a full confirmation email before onboarding customers.
+5. Configure Gemini with `GEMINI_API_KEY` and a valid `GEMINI_MODEL`. Choose the plan and data handling terms appropriate for client information. Verify real English, Urdu and Roman Urdu conversations before enabling for customers.
+6. Configure a verified Brevo sender and set `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` and optionally `BREVO_SENDER_NAME`. A staff user sends a quotation email explicitly from the quotation. A provider acknowledgement means accepted for sending.
+7. For WhatsApp, use Meta Cloud API. Set `META_APP_SECRET`, `META_WEBHOOK_TOKEN`, `META_PHONE_NUMBER_ID`, `META_ACCESS_TOKEN` and a supported `META_GRAPH_VERSION`. Verify and subscribe the `/api/webhooks/whatsapp` endpoint to messages. Use Meta's test number to verify real inbound and outbound text before connecting a shop number.
+
+Check `/api/health` after deployment. Confirm customer roles, private storage access, quote revisions, proof approval, and notification behavior with separate customer and staff accounts. Before taking client work, confirm key rotation, database backups and restore, and runtime monitoring.

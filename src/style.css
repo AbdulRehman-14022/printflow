@@ -100,6 +100,15 @@ input,select,textarea { display: block; width: 100%; min-width: 0; font: inherit
 textarea { min-height: 88px; resize: vertical; }
 .assistant { background: #ecefff; padding: 14px; border-radius: 4px; }
 .assistant button { margin-top: 8px; }
+.conversation { list-style: none; padding: 0; display: grid; gap: 8px; max-height: 24rem; overflow: auto; margin: 12px 0; }
+.message { max-width: 86%; padding: 8px 12px; background: #f2f0e9; border: 1px solid var(--rule); border-radius: 5px; overflow-wrap: anywhere; }
+.message strong { font-size: .79rem; color: var(--muted); }
+.message p { white-space: pre-wrap; margin: 4px 0 0; }
+.message-customer { justify-self: end; background: #fffdf7; }
+.message-assistant { background: #f3f3ff; }
+.intake-history { margin: 12px 0; }
+.intake-history summary { cursor: pointer; font-weight: 650; }
+.ai-checks { list-style: disc; padding-inline-start: 1.4rem; }
 .notice { border-radius: 4px; background: #ecefff; padding: 10px 14px; margin: 12px 0; }
 .error { background: #f9e5df; color: #6d2619; }
 .pill { border-radius: 99px; background: #ecefff; padding: 4px 10px; font-size: .85rem; }
