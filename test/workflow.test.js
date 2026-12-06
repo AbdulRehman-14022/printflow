@@ -8,7 +8,7 @@ import test from 'node:test'
 
 test('a print request becomes exactly one trackable order', { timeout: 30000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'printflow-'))
-  const child = spawn(process.execPath, ['server/index.ts'], {
+  const child = spawn(process.execPath, ['server/index.js'], {
     env: { ...process.env, PORT: '0', DATA_DIR: dir, NODE_ENV: 'test', DATABASE_URL: '', GEMINI_API_KEY: '' }
   })
   let output = ''
