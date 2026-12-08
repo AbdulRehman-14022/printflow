@@ -142,3 +142,8 @@ dd { margin: 4px 0 0; }
 .whatsapp-contact { display: grid; justify-items: start; gap: 5px; padding: 14px 0; }
 .whatsapp-contact p { margin: 0; font-size: .9rem; }
 .whatsapp-number { font-variant-numeric: tabular-nums; }
+
+.owner-queue { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.owner-queue .job { width: 100%; }
+.email-quote-option { display: flex; align-items: center; gap: 8px; }
+.email-quote-option input { width: auto; }

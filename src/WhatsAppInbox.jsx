@@ -33,7 +33,7 @@ export function WhatsAppInbox({ connected, busy, request, run, refreshKey }) {
   }
   return <section className="panel detail">
     <h2>WhatsApp inbox</h2>
-    <WhatsAppContact />
+    <WhatsAppContact staff />
     {!connected && <p>The WhatsApp webhook is currently unavailable.</p>}
     {error && <p role="alert">{error}</p>}
     {connected && !contacts.length && <p>Incoming text messages from the shop’s connected number will appear here.</p>}

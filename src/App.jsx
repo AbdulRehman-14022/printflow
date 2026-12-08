@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { JobConversation, Transcript } from './Conversation.jsx'
 import { WhatsAppInbox } from './WhatsAppInbox.jsx'
-import { WhatsAppContact } from './WhatsAppContact.jsx'
+import { WhatsAppContact, hasShopWhatsApp } from './WhatsAppContact.jsx'
+import { OwnerQueue, jobAction } from './OwnerQueue.jsx'
 import { ShopRates } from './ShopRates.jsx'
 import { createRoot } from 'react-dom/client'
 import './style.css'
@@ -70,7 +71,7 @@ function App() {
     setUser(account)
     setToken(key)
     const linked = new URLSearchParams(window.location.search).get('job')
-    setSelected(jobs.some(job => job.id === linked) ? linked : account.role === 'staff' ? '' : 'new')
+    setSelected(jobs.some(job => job.id === linked) ? linked : account.role === 'staff' ? 'queue' : 'new')
   }
 
   function signOut() {
@@ -159,7 +160,19 @@ function App() {
     void run(async () => {
       await api('/requests/' + record.id + '/quote', token, { price: Number(data.get('price')), terms: data.get('terms'), expires: data.get('expires') })
       await refresh()
-      setNotice({ text: 'Quote sent to the customer.' })
+      if (data.has('emailQuote')) {
+        try {
+          await request('/requests/' + record.id + '/quote-email', {})
+        } catch (error) {
+          await refresh()
+          setNotice({ error: true, text: 'Quote published in the customer portal. Email could not be sent: ' + error.message })
+          return
+        }
+        await refresh()
+        setNotice({ text: 'Quote published and submitted for email delivery.' })
+        return
+      }
+      setNotice({ text: 'Quote published in the customer portal.' })
     })
   }
 
@@ -221,7 +234,7 @@ function App() {
             <div className="hero-actions">
               {health?.demo ? <button className="primary" disabled={busy} onClick={() => run(() => signIn('demo-customer'))}>Start a quote <span aria-hidden="true">↗</span></button>
                 : <a className="primary" href="#access">Start a quote <span aria-hidden="true">↗</span></a>}
-              <a className="text-link" href="#whatsapp-contact">WhatsApp <span aria-hidden="true">↓</span></a>
+              {hasShopWhatsApp ? <a className="text-link" href="#whatsapp-contact">WhatsApp <span aria-hidden="true">↓</span></a> : <a className="text-link" href="#process">See the process <span aria-hidden="true">↓</span></a>}
             </div>
             {health?.demo && notice && <Message notice={notice} />}
           </div>
@@ -249,7 +262,7 @@ function App() {
               : !notice && <p role="status">Connecting to PrintFlow…</p>}
           {notice && <Message notice={notice} />}
         </section>}
-        <section id="whatsapp-contact" className="panel login" aria-label="WhatsApp contact"><WhatsAppContact /></section>
+        {hasShopWhatsApp && <section id="whatsapp-contact" className="panel login" aria-label="WhatsApp contact"><WhatsAppContact /></section>}
         <footer className="landing-footer"><strong>PrintFlow<span className="brand-dot">.</span></strong><span>Custom printing &amp; packaging · Lahore</span></footer>
       </> : <>
         <section className="page-title"><div><p className="eyebrow">{staff ? 'Print shop' : 'Customer portal'}</p><h1>{staff ? 'Jobs & quotations' : 'Your print jobs'}</h1></div>
@@ -263,14 +276,16 @@ function App() {
         <div className="layout">
           <aside className="panel queue"><h2>{staff ? 'Request queue' : 'Requests'}</h2>
             {!staff && <button className="primary" onClick={() => pick('new')}>New quote request</button>}
+            {staff && <button className="quiet" onClick={() => pick('queue')} aria-pressed={selected === 'queue'}>Needs attention</button>}
             {staff && <button className="quiet" onClick={() => pick('rates')} aria-pressed={selected === 'rates'}>Shop pricing</button>}
             {!staff && <WhatsAppContact />}
             {staff && <button className="quiet" onClick={() => pick('whatsapp')} aria-pressed={selected === 'whatsapp'}>WhatsApp inbox</button>}
             {requests.length === 0 && <p>No requests yet.</p>}
             {requests.map(r => <button key={r.id} className={selected === r.id ? 'job active' : 'job'} aria-pressed={selected === r.id} onClick={() => pick(r.id)}>
-              <strong>{r.product}</strong><span>{r.quantity} units · {r.order?.status || (r.quote ? 'Quoted' : 'Awaiting review')}</span></button>)}
+              <strong>{r.product}</strong><span>{r.quantity} units · {staff ? jobAction(r, date()).text : (r.order?.status || (r.quote ? 'Quoted' : 'Awaiting review'))}</span></button>)}
           </aside>
-          {selected === 'rates' && staff ? <ShopRates request={request} busy={busy} run={run} /> :
+          {selected === 'queue' && staff ? <OwnerQueue jobs={requests} today={date()} onOpen={pick} /> :
+          selected === 'rates' && staff ? <ShopRates request={request} busy={busy} run={run} /> :
           selected === 'whatsapp' && staff ?
             <WhatsAppInbox connected={health?.whatsapp} busy={busy} request={request} run={run} refreshKey={refreshKey} /> :
           selected === 'new' && !staff ? <section className="panel detail"><h2>Request a quotation</h2>
@@ -349,7 +364,8 @@ function App() {
                   defaultValue={record.quote?.price_pkr ?? (Number(record.base_estimate) <= 100000000 ? record.base_estimate : undefined)} required /></label>
                 <label>Valid through<input name="expires" type="date" min={date()} defaultValue={record.quote?.expires_on} required /></label></div>
                 <label>Approved specifications and terms<textarea name="terms" maxLength={2000} defaultValue={record.quote?.terms} required /></label>
-                <button className="primary" disabled={busy}>Send quotation</button></form>}
+                {health?.email && <label className="email-quote-option"><input type="checkbox" name="emailQuote" defaultChecked /> Email the customer when I publish the quote</label>}
+                <button className="primary" disabled={busy}>Publish quotation</button></form>}
               {record.order && <section className="sub"><h3>Production proof</h3>
                 {!record.proofs?.length && <p>The print shop needs to upload a proof for approval.</p>}
                 {record.proofs?.map((file, index) => <div key={file.id} className="staff-note">
