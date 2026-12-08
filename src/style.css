@@ -138,3 +138,7 @@ dd { margin: 4px 0 0; }
   .process li + li { border-left: 0; border-top: 1px solid var(--rule); padding: 12px 0 0; margin-top: 7px; }
 }
 @media (prefers-reduced-motion: reduce) { .proof-image img, .proof-image::after { transition: none; } }
+
+.whatsapp-contact { display: grid; justify-items: start; gap: 5px; padding: 14px 0; }
+.whatsapp-contact p { margin: 0; font-size: .9rem; }
+.whatsapp-number { font-variant-numeric: tabular-nums; }

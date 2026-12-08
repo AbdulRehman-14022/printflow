@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { JobConversation, Transcript } from './Conversation.jsx'
 import { WhatsAppInbox } from './WhatsAppInbox.jsx'
+import { WhatsAppContact } from './WhatsAppContact.jsx'
 import { ShopRates } from './ShopRates.jsx'
 import { createRoot } from 'react-dom/client'
 import './style.css'
@@ -220,7 +221,7 @@ function App() {
             <div className="hero-actions">
               {health?.demo ? <button className="primary" disabled={busy} onClick={() => run(() => signIn('demo-customer'))}>Start a quote <span aria-hidden="true">↗</span></button>
                 : <a className="primary" href="#access">Start a quote <span aria-hidden="true">↗</span></a>}
-              <a className="text-link" href="#process">See the process <span aria-hidden="true">↓</span></a>
+              <a className="text-link" href="#whatsapp-contact">WhatsApp <span aria-hidden="true">↓</span></a>
             </div>
             {health?.demo && notice && <Message notice={notice} />}
           </div>
@@ -248,6 +249,7 @@ function App() {
               : !notice && <p role="status">Connecting to PrintFlow…</p>}
           {notice && <Message notice={notice} />}
         </section>}
+        <section id="whatsapp-contact" className="panel login" aria-label="WhatsApp contact"><WhatsAppContact /></section>
         <footer className="landing-footer"><strong>PrintFlow<span className="brand-dot">.</span></strong><span>Custom printing &amp; packaging · Lahore</span></footer>
       </> : <>
         <section className="page-title"><div><p className="eyebrow">{staff ? 'Print shop' : 'Customer portal'}</p><h1>{staff ? 'Jobs & quotations' : 'Your print jobs'}</h1></div>
@@ -262,14 +264,15 @@ function App() {
           <aside className="panel queue"><h2>{staff ? 'Request queue' : 'Requests'}</h2>
             {!staff && <button className="primary" onClick={() => pick('new')}>New quote request</button>}
             {staff && <button className="quiet" onClick={() => pick('rates')} aria-pressed={selected === 'rates'}>Shop pricing</button>}
-            {staff && health?.whatsapp && <button className="quiet" onClick={() => pick('whatsapp')} aria-pressed={selected === 'whatsapp'}>WhatsApp inbox</button>}
+            {!staff && <WhatsAppContact />}
+            {staff && <button className="quiet" onClick={() => pick('whatsapp')} aria-pressed={selected === 'whatsapp'}>WhatsApp inbox</button>}
             {requests.length === 0 && <p>No requests yet.</p>}
             {requests.map(r => <button key={r.id} className={selected === r.id ? 'job active' : 'job'} aria-pressed={selected === r.id} onClick={() => pick(r.id)}>
               <strong>{r.product}</strong><span>{r.quantity} units · {r.order?.status || (r.quote ? 'Quoted' : 'Awaiting review')}</span></button>)}
           </aside>
           {selected === 'rates' && staff ? <ShopRates request={request} busy={busy} run={run} /> :
-          selected === 'whatsapp' && staff && health?.whatsapp ?
-            <WhatsAppInbox busy={busy} request={request} run={run} refreshKey={refreshKey} /> :
+          selected === 'whatsapp' && staff ?
+            <WhatsAppInbox connected={health?.whatsapp} busy={busy} request={request} run={run} refreshKey={refreshKey} /> :
           selected === 'new' && !staff ? <section className="panel detail"><h2>Request a quotation</h2>
             <p>Tell the shop what you need. You can leave uncertain specifications for staff to review.</p>
             {(health?.ai || draft.messages.length > 0) && <section className="assistant" aria-labelledby="intake-title">
