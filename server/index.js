@@ -80,9 +80,21 @@ const quoteSchema = z.object({ price: z.number().int().min(1).max(100000000), te
 const stages = ['Confirmed', 'In production', 'Ready', 'Completed']
 
 app.get('/api/health', async (_req, res) => {
-  await query('select 1')
-  res.json({ ok: true, demo: !production, ai: !!process.env.GEMINI_API_KEY,
-    email: emailConfigured(), whatsapp: whatsappConfigured() })
+  try {
+    await query('select 1')
+    res.json({ ok: true, demo: !production, ai: !!process.env.GEMINI_API_KEY,
+      email: emailConfigured(), whatsapp: whatsappConfigured() })
+  } catch (error) {
+    // Keep dependency details out of the public response while preserving useful,
+    // secret-safe Postgres diagnostics in the server logs.
+    console.error('Health database check failed', {
+      code: error.code || error.name,
+      message: String(error.message || 'Database query failed').slice(0, 300),
+      severity: error.severity,
+      routine: error.routine
+    })
+    res.status(503).json({ ok: false, error: 'Database unavailable.' })
+  }
 })
 const whatsapp = installWhatsApp(app, query, fail)
 
@@ -469,7 +481,10 @@ app.use((err, _req, res, _next) => {
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong. Try again.' })
 })
 if (process.env.VERCEL !== '1') {
-  const server = app.listen(Number(process.env.PORT || 4000), production ? '0.0.0.0' : '127.0.0.1', () => {
+  // Bind all interfaces locally so the WAHA Docker container can reach the API
+  // through host.docker.internal. Production is already expected to be behind
+  // the platform firewall and proxy.
+  const server = app.listen(Number(process.env.PORT || 4000), '0.0.0.0', () => {
     console.log('PrintFlow API ready on ' + server.address().port)
   })
 }
